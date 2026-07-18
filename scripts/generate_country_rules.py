@@ -144,7 +144,7 @@ def generate_database():
 
     for country_name, code2, standard in COUNTRIES_LIST:
         key = country_name.lower().replace(" (czech republic)", "").replace(" (congo-brazzaville)", "").replace(" (burma)", "").replace(" ", "_")
-        
+
         # Determine baseline passport rules based on classification
         if standard == "US":
             passport = US_PASSPORT.copy()
@@ -154,7 +154,7 @@ def generate_database():
             passport = CN_PASSPORT.copy()
         else:
             passport = EU_PASSPORT.copy()
-            
+
         passport["name"] = f"{country_name} - Passport"
 
         # Construct general profiles derived from standards

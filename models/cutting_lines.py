@@ -128,7 +128,7 @@ def draw_cutting_lines(sheet_pil_image, positions_mm, photo_w_mm, photo_h_mm,
                 # 2. Midpoint ticks
                 mid_x = x1 + (x2 - x1) // 2
                 mid_y = y1 + (y2 - y1) // 2
-                
+
                 # Top edge midpoint (extend upward)
                 draw.line([(mid_x, y1), (mid_x, y1 - MARK_LEN_PX)], fill=GUIDE_COLOR, width=LINE_WIDTH)
                 # Bottom edge midpoint (extend downward)

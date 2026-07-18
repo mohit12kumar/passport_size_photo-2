@@ -54,9 +54,9 @@ try:
                 file_path = os.path.join(countries_dir, filename)
                 with open(file_path, "r", encoding="utf-8") as f:
                     data = json.load(f)
-                
+
                 c_key = os.path.splitext(filename)[0].lower()
-                
+
                 # Gather aliases
                 aliases = [c_key, data["code"]]
                 if data["code"] == "us":
@@ -79,7 +79,7 @@ try:
                     passport_profile = data["passport"].copy()
                     passport_profile["name"] = display_name
                     COUNTRY_RULES[alias] = passport_profile
-                    
+
                     # Document-type profiles
                     for doc_type in ["passport", "visa", "id_card", "residence_permit", "driving_license"]:
                         if doc_type in data:

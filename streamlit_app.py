@@ -193,72 +193,10 @@ with st.sidebar:
 
     # ── 3. HD & Enhancement toggles ───────────────────────────────────────────
     enable_hd = st.checkbox(
-        "🔬 AI HD Enhancement (Real-ESRGAN)",
+        "⚡ High-Fidelity HD Sharpening",
         value=False,
-        help="Sharpen details using Real-ESRGAN super-resolution. Runs locally on CPU (~1-2 mins on first run). "
-             "If unchecked or weights are missing, the fast PIL sharpening pipeline is used."
+        help="Upscales and sharpens the image using our high-performance edge-preserving CPU filter."
     )
-
-    # Local file path checks for weights download
-    project_root = os.path.dirname(os.path.abspath(__file__))
-    realesrgan_weights_path = os.path.join(project_root, "gfpgan", "weights", "RealESRGAN_x4plus.pth")
-
-    realesrgan_missing = enable_hd and not os.path.isfile(realesrgan_weights_path)
-
-    # Weights downloader helper
-    def download_weights(url, dest_path, label):
-        import urllib.request
-        os.makedirs(os.path.dirname(dest_path), exist_ok=True)
-        progress_bar = st.progress(0.0)
-        status_text = st.empty()
-        try:
-            req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-            with urllib.request.urlopen(req) as response:
-                total_size = int(response.info().get('Content-Length', 0))
-                block_size = 1024 * 1024  # 1 MB
-                downloaded = 0
-                temp_path = dest_path + ".tmp"
-                with open(temp_path, 'wb') as f:
-                    while True:
-                        buffer = response.read(block_size)
-                        if not buffer:
-                            break
-                        downloaded += len(buffer)
-                        f.write(buffer)
-                        if total_size > 0:
-                            percent = min(1.0, downloaded / total_size)
-                            progress_bar.progress(percent)
-                            status_text.text(f"📥 Downloading {label}: {percent*100:.1f}% ({downloaded / (1024*1024):.1f} MB / {total_size / (1024*1024):.1f} MB)")
-                if os.path.exists(dest_path):
-                    os.remove(dest_path)
-                os.rename(temp_path, dest_path)
-            progress_bar.empty()
-            status_text.success(f"✅ {label} downloaded successfully!")
-            st.rerun()
-            return True
-        except Exception as e:
-            progress_bar.empty()
-            status_text.error(f"❌ Failed to download {label}: {e}")
-            if os.path.exists(dest_path + ".tmp"):
-                os.remove(dest_path + ".tmp")
-            return False
-
-    if realesrgan_missing:
-        st.warning("⚠️ Real-ESRGAN weights (~67 MB) are missing. You must download them to use this model.")
-        if st.button("📥 Download Real-ESRGAN Weights (xinntao GitHub)"):
-            download_weights(
-                "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth",
-                realesrgan_weights_path,
-                "Real-ESRGAN Weights"
-            )
-
-    if enable_hd:
-        if realesrgan_missing:
-            st.info("💡 Model weights not downloaded. Running fast PIL Sharpening instead.")
-        else:
-            st.warning("⚠️ Real-ESRGAN super-resolution runs on CPU and takes 1–2 min. Result is cached after first run.")
-    else:
-        st.info("⚡ Running fast local PIL sharpening pipeline (runs in seconds).")
 
     enable_awb = st.checkbox("Auto White Balance (AWB)", value=False,
                              help="Correct color casts and normalize skin tones.")
@@ -283,7 +221,7 @@ with st.sidebar:
         index=_paper_default_index,
     )
     paper_key = paper_options[selected_paper_name]
-    
+
     custom_w_mm = None
     custom_h_mm = None
     if paper_key == "custom":
@@ -452,7 +390,7 @@ if st.session_state.orig_image is not None:
                     st.session_state.bg_image = None
                 else:
                     if remove_bg:
-                        with st.spinner("🤖 AI: Removing background (BiRefNet)… (cached after first run)"):
+                        with st.spinner("🤖 AI: Removing background… (cached after first run)"):
                             try:
                                 from models.bg_removal import REMBG_AVAILABLE
                                 if not REMBG_AVAILABLE:
@@ -508,13 +446,10 @@ if st.session_state.orig_image is not None:
             if st.session_state.slow_enhanced_image is not None:
                 img_work = st.session_state.slow_enhanced_image.copy()
 
-            # ── STEP 8: HD Enhancement / Real-ESRGAN (slow — cached by slow_key + enable_hd) ──────
+            # ── STEP 8: HD Enhancement (cached by slow_key + enable_hd) ──────
             hd_key = (enable_hd, slow_key)
             if st.session_state.hd_image_key != hd_key:
-                if enable_hd and realesrgan_missing:
-                    st.info("💡 Real-ESRGAN weights not downloaded. Running fast PIL Sharpening instead.")
-
-                spinner_msg = "🔬 AI: Applying Real-ESRGAN super-resolution… (cached after first run)" if (enable_hd and not realesrgan_missing) else "⚡ Applying PIL sharpening… (cached)"
+                spinner_msg = "⚡ Applying High-Fidelity HD Sharpening… (cached)" if enable_hd else "⚡ Processing image… (cached)"
                 with st.spinner(spinner_msg):
                     try:
                         st.session_state.hd_image = enhance_hd(img_work, enable_ai=enable_hd)
@@ -707,41 +642,53 @@ if st.session_state.orig_image is not None:
 
                 st.write("**Biometric Checklist:**")
 
-                def _check(check_key, label):
+                # Track if any issues exist to display all-passed fallback
+                has_issues = False
+                for check_key in ["face_detected", "eyes_aligned", "centering", "tilt", "yaw", "pitch", "head_ratio", "eye_level", "sharpness", "brightness", "overexposure", "shadows", "contrast", "expression", "background", "resolution"]:
                     item = checks.get(check_key, {"status": "PASS", "message": ""})
                     status = item["status"]
                     if check_key == "background":
                         status = "PASS" if remove_bg else "FAIL"
-                    
-                    if status == "PASS":
-                        st.write(f"✅ {label}: **PASSED**")
-                    elif status == "WARN":
-                        st.write(f"⚠️ {label}: **WARNING** — {item.get('message', '')}")
-                    else:
-                        st.write(f"❌ {label}: **FAILED** — {item.get('message', '')}")
+                    if status in ("WARN", "FAIL"):
+                        has_issues = True
+                        break
 
-                _check("face_detected", "Face Detection")
-                _check("eyes_aligned", "Eye Detection & Alignment")
-                _check("centering", "Face Centering")
-                _check("tilt", "Pose & Roll Rotation")
-                _check("yaw", "Pose & Yaw (Left/Right)")
-                _check("pitch", "Pose & Pitch (Up/Down)")
-                _check("head_ratio", "Head Coverage Ratio")
-                _check("eye_level", "Eye Level Position")
-                _check("sharpness", "Image Sharpness")
-                _check("brightness", "Lighting — Brightness")
-                _check("overexposure", "Lighting — Overexposure")
-                _check("shadows", "Lighting — Shadows & Asymmetry")
-                _check("contrast", "Image Contrast")
-                _check("expression", "Expression (Neutral)")
-                _check("background", f"Background Replaced ({bg_color})")
-                _check("resolution", f"Dimensions ({country_rule['width_mm']}x{country_rule['height_mm']}mm)")
+                if not has_issues:
+                    st.success("🎉 All Biometric Requirements Met")
+                else:
+                    def _check(check_key, label):
+                        item = checks.get(check_key, {"status": "PASS", "message": ""})
+                        status = item["status"]
+                        if check_key == "background":
+                            status = "PASS" if remove_bg else "FAIL"
+
+                        if status == "WARN":
+                            st.write(f"⚠️ {label}: **WARNING** — {item.get('message', '')}")
+                        elif status == "FAIL":
+                            st.write(f"❌ {label}: **FAILED** — {item.get('message', '')}")
+
+                    _check("face_detected", "Face Detection")
+                    _check("eyes_aligned", "Eye Detection & Alignment")
+                    _check("centering", "Face Centering")
+                    _check("tilt", "Pose & Roll Rotation")
+                    _check("yaw", "Pose & Yaw (Left/Right)")
+                    _check("pitch", "Pose & Pitch (Up/Down)")
+                    _check("head_ratio", "Head Coverage Ratio")
+                    _check("eye_level", "Eye Level Position")
+                    _check("sharpness", "Image Sharpness")
+                    _check("brightness", "Lighting — Brightness")
+                    _check("overexposure", "Lighting — Overexposure")
+                    _check("shadows", "Lighting — Shadows & Asymmetry")
+                    _check("contrast", "Image Contrast")
+                    _check("expression", "Expression (Neutral)")
+                    _check("background", f"Background Replaced ({bg_color})")
+                    _check("resolution", f"Dimensions ({country_rule['width_mm']}x{country_rule['height_mm']}mm)")
 
                 # Download Compliance Certificate PDF
                 try:
                     from utils.pdf_generator import generate_compliance_pdf
                     import tempfile
-                    
+
                     with tempfile.TemporaryDirectory() as tmp_dir:
                         report_path = os.path.join(tmp_dir, f"compliance_report_{country_key}.pdf")
                         corrections_applied = []
@@ -754,10 +701,7 @@ if st.session_state.orig_image is not None:
                         if enable_denoise:
                             corrections_applied.append("Applied skin-preserving noise reduction")
                         if enable_hd:
-                            if not realesrgan_missing:
-                                corrections_applied.append("Applied AI Real-ESRGAN super-resolution")
-                            else:
-                                corrections_applied.append("Applied fallback unsharp mask sharpening")
+                            corrections_applied.append("Applied high-fidelity HD sharpening")
                         if brightness != 1.0 or contrast != 1.0 or saturation != 1.0:
                             corrections_applied.append("Applied manual exposure/contrast adjustments")
                         if sharpness != 1.0:
@@ -774,7 +718,7 @@ if st.session_state.orig_image is not None:
                         )
                         with open(report_path, "rb") as f:
                             report_bytes = f.read()
-                            
+
                     st.write("")
                     st.download_button(
                         label="📥 Download Compliance Certificate (PDF)",

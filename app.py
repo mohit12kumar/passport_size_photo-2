@@ -6,6 +6,8 @@ import uvicorn
 import uuid
 import os
 import shutil
+import time
+from typing import Optional
 from PIL import Image
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -37,7 +39,6 @@ os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 os.makedirs(PASSPORT_OUTPUT_FOLDER, exist_ok=True)
 os.makedirs(PRINTABLE_OUTPUT_FOLDER, exist_ok=True)
 
-import time
 
 def clean_folders(max_age_seconds: int = 900):
     """Deletes files inside uploads/ and outputs/ directories that are older than max_age_seconds."""
@@ -110,6 +111,7 @@ class ProcessRequest(BaseModel):
     auto_clahe: bool = False
     gamma: float = 1.0
 
+
 class LayoutRequest(BaseModel):
     filename: str
     country: str
@@ -117,8 +119,8 @@ class LayoutRequest(BaseModel):
     margin_mm: float = DEFAULT_MARGIN_MM
     gap_mm: float = DEFAULT_GAP_MM
     photo_count: int = 999
-    custom_width_mm: float = None
-    custom_height_mm: float = None
+    custom_width_mm: Optional[float] = None
+    custom_height_mm: Optional[float] = None
 
 @app.get("/")
 async def serve_index():
@@ -339,11 +341,11 @@ async def process_photo(req: ProcessRequest):
         try:
             # Re-run face detection on the final cropped image to check final alignment
             final_aligned, final_face_box, final_eyes, final_angle = align_and_detect(final_img)
-            
+
             compliance = evaluate_biometric_compliance(
                 final_img, final_face_box, final_eyes, final_angle + req.manual_rotation, req.country, is_processed=True
             )
-            
+
             biometric_score = compliance["score"]
             analysis = {
                 "is_blurry": not compliance["checks"].get("sharpness", {}).get("passed", True),
@@ -467,7 +469,7 @@ async def get_compliance_report(req: ComplianceReportRequest):
     try:
         report_filename = f"compliance_report_{uuid.uuid4().hex[:8]}.pdf"
         report_path = os.path.join(PRINTABLE_OUTPUT_FOLDER, report_filename)
-        
+
         # Generate compliance PDF
         generate_compliance_pdf(
             compliance_data=req.compliance,
@@ -478,7 +480,7 @@ async def get_compliance_report(req: ComplianceReportRequest):
             corrections_applied=req.applied_corrections,
             warnings_list=req.warnings
         )
-        
+
         return {
             "success": True,
             "pdf_url": f"/outputs/printable/{report_filename}",

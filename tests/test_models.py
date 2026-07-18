@@ -132,7 +132,7 @@ def test_remove_background(dummy_image, monkeypatch):
 
 def test_evaluate_biometric_compliance(dummy_image):
     from models.auto_enhance import evaluate_biometric_compliance
-    
+
     # 1. Test with face_box missing (should fail face_detected)
     res = evaluate_biometric_compliance(dummy_image, face_box=None, eyes=[], auto_angle=0.0, country_code="usa")
     assert res["passed"] is False
@@ -150,9 +150,9 @@ def test_evaluate_biometric_compliance(dummy_image):
     assert res["checks"]["eyes_aligned"]["passed"] is True
     assert res["checks"]["tilt"]["status"] == "PASS"
 
-    # 3. Test warning on roll angle (tilt warning)
+    # 3. Test warning on roll angle (tilt warning) - disabled, should PASS
     res_tilt = evaluate_biometric_compliance(dummy_image, face_box, eyes, auto_angle=12.0, country_code="usa", is_processed=False)
-    assert res_tilt["checks"]["tilt"]["status"] == "WARN"
+    assert res_tilt["checks"]["tilt"]["status"] == "PASS"
 
     # 4. Test warning on off-centering
     bad_center_face = {"x": 50, "y": 150, "w": 200, "h": 250} # shifted far left

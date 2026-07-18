@@ -1,5 +1,5 @@
 import logging
-from PIL import Image, ImageFilter, ImageEnhance
+from PIL import Image
 
 logger = logging.getLogger(__name__)
 
@@ -106,7 +106,7 @@ def run_passport_pipeline(
     try:
         analysis_res = auto_enhance(pil_image)
         analysis = analysis_res.get("analysis", {})
-        
+
         # Smart Sharpening Decision
         should_sharpen = (sharpness != 1.0)
         if sharpness == 1.0:
@@ -124,7 +124,7 @@ def run_passport_pipeline(
         adjust_colors = False
         if brightness != 1.0 or contrast != 1.0 or saturation != 1.0 or gamma != 1.0 or denoise or white_balance or auto_clahe:
             adjust_colors = True
-            
+
         # If user left settings at default, check if we actually need correction
         if not adjust_colors:
             if analysis.get("is_dark", False):
@@ -137,7 +137,7 @@ def run_passport_pipeline(
                 brightness = 0.85
                 applied_corrections.append("Auto-corrected brightness (over-exposed)")
                 logger.info("Smart Engine: Overexposed image detected. Auto-reduced brightness.")
-            
+
             if analysis.get("is_low_contrast", False):
                 adjust_colors = True
                 contrast = 1.15
@@ -220,7 +220,7 @@ def run_passport_pipeline(
     orig_w, orig_h = img_work.size
     img_work = enhance_hd(img_work, enable_ai=enable_hd)
     new_w, new_h = img_work.size
-    
+
     if new_w != orig_w or new_h != orig_h:
         scale_x = new_w / orig_w
         scale_y = new_h / orig_h

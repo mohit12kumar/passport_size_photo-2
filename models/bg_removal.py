@@ -64,13 +64,10 @@ def _get_session():
     if _rembg_session is None and REMBG_AVAILABLE:
         from config import REMBG_MODEL
         model_to_use = REMBG_MODEL
-        if model_to_use == "u2net_human_seg":
-            model_to_use = "isnet-general-use"
-
         session = _get_session_by_name(model_to_use)
         if session is None:
             # Fallback to other models during initialization
-            for fallback_name in ["isnet-general-use", "u2net", "u2netp"]:
+            for fallback_name in ["u2net_human_seg", "u2netp"]:
                 session = _get_session_by_name(fallback_name)
                 if session is not None:
                     break
@@ -100,7 +97,7 @@ def _clean_alpha_mask(alpha: np.ndarray,
         cleaned[cleaned > high_thresh] = 255.0
 
         cleaned_uint8 = cleaned.astype(np.uint8)
-        
+
         # Morphological opening (remove noise speckles) and closing (fill small voids)
         try:
             import cv2
@@ -150,55 +147,55 @@ def is_background_compliant(pil_image, target_hex_color: str) -> bool:
     """
     if not target_hex_color or target_hex_color.strip().lower() == "transparent":
         return False
-        
+
     try:
         # Convert PIL image to RGB numpy array
         img_np = np.array(pil_image.convert("RGB"))
         h, w = img_np.shape[:2]
-        
+
         # Define background check regions:
         # 1. Top 12% of the image height
         top_h = max(3, int(h * 0.12))
         top_region = img_np[0:top_h, :]
-        
+
         # 2. Left 10% of the image width, top 60% of height (to avoid shoulders)
         left_w = max(3, int(w * 0.10))
         side_h = max(3, int(h * 0.60))
         left_region = img_np[0:side_h, 0:left_w]
-        
+
         # 3. Right 10% of the image width, top 60% of height
         right_region = img_np[0:side_h, w-left_w:w]
-        
+
         # Flatten and combine all background region pixels
         pixels = np.concatenate([
             top_region.reshape(-1, 3),
             left_region.reshape(-1, 3),
             right_region.reshape(-1, 3)
         ], axis=0)
-        
+
         # Compute mean and standard deviation
         mean_rgb = np.mean(pixels, axis=0)
         std_rgb = np.mean(np.std(pixels, axis=0))
-        
+
         # 1. Background must be uniform (low std dev across the entire top/sides)
         # Real plain backgrounds have low std dev (usually < 15.0).
         # Busy backgrounds with objects (chair, fire extinguisher, signs) will have high std dev.
         if std_rgb > 15.0:
             return False
-            
+
         # 2. Match target color
         from PIL import ImageColor
         try:
             target_rgb = ImageColor.getcolor(target_hex_color.strip(), "RGB")
         except Exception:
             target_rgb = (255, 255, 255)
-            
+
         # Euclidean distance in RGB space
         dist = np.linalg.norm(mean_rgb - np.array(target_rgb))
         if dist < 15.0:
             logger.info(f"Background is already compliant (uniformity={std_rgb:.1f}, dist={dist:.1f}). Skipping segmentation.")
             return True
-            
+
         return False
     except Exception as e:
         logger.warning(f"Failed background compliance analysis: {e}")
@@ -254,7 +251,7 @@ def remove_background(pil_image: Image.Image, bg_color_hex: str = "#FFFFFF") -> 
     attempts = [
         ("primary",           True),   # Best quality - try matting once
         ("primary",           False),  # Same model, no matting - fast fallback
-        ("isnet-general-use", False),  # Fallback model, no matting
+        ("u2net_human_seg",   False),  # Fallback model, no matting
         ("u2netp",            False),  # Lightweight fallback, no matting
     ]
 

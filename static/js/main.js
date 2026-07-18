@@ -948,7 +948,17 @@ async function generatePrintableSheet() {
         
         if (!response.ok) {
             const err = await response.json();
-            throw new Error(err.detail || "Layout generation failed");
+            let errMsg = "Layout generation failed";
+            if (err.detail) {
+                if (typeof err.detail === "string") {
+                    errMsg = err.detail;
+                } else if (Array.isArray(err.detail)) {
+                    errMsg = err.detail.map(e => `${e.loc.join('.')}: ${e.msg}`).join(', ');
+                } else {
+                    errMsg = JSON.stringify(err.detail);
+                }
+            }
+            throw new Error(errMsg);
         }
         
         const data = await response.json();
@@ -971,8 +981,8 @@ async function generatePrintableSheet() {
         downloadSheetJpgBtn.download = `passport_layout_${paperSizeSelect.value}.png`;
 
         // Show photo count card only for 4x6 paper
-        if (photoCountPrintGroup) {
-            photoCountPrintGroup.style.display = paperSizeSelect.value === '4x6' ? 'block' : 'none';
+        if (photoCountGroup) {
+            photoCountGroup.style.display = paperSizeSelect.value === '4x6' ? 'block' : 'none';
         }
         
     } catch (err) {
@@ -1094,16 +1104,19 @@ function renderBiometricReport(score, complianceOrAnalysis) {
                 icon.style.color = '#10b981';
                 val.className = 'value success-text';
                 val.textContent = passedText;
+                li.style.display = 'none'; // Hide successful checks
             } else if (status === "WARN") {
                 icon.className = 'fa-solid fa-circle-exclamation';
                 icon.style.color = '#f59e0b';
                 val.className = 'value warning-text';
                 val.textContent = "WARNING";
+                li.style.display = 'flex'; // Show warning checks
             } else {
                 icon.className = 'fa-regular fa-circle-xmark';
                 icon.style.color = '#ef4444';
                 val.className = 'value error-text';
                 val.textContent = failedText;
+                li.style.display = 'flex'; // Show failed checks
             }
         });
     }
@@ -1124,6 +1137,38 @@ function renderBiometricReport(score, complianceOrAnalysis) {
     updateCheckRow('.chk-expression', checks.expression, "PASSED", "FAILED");
     updateCheckRow('.chk-background', checks.background, "PASSED", "FAILED");
     updateCheckRow('.chk-dimensions', checks.dimensions, "PASSED", "FAILED");
+
+    // Dynamic banner checking: if there are no WARN or FAIL items, display a success banner
+    let hasIssues = false;
+    for (const check of Object.values(checks)) {
+        if (check.status === "WARN" || check.status === "FAIL") {
+            hasIssues = true;
+            break;
+        }
+    }
+
+    document.querySelectorAll('.compliance-list').forEach(ul => {
+        const oldSuccess = ul.querySelector('.all-passed-item');
+        if (oldSuccess) oldSuccess.remove();
+        
+        if (!hasIssues) {
+            const successLi = document.createElement('li');
+            successLi.className = 'chk-item all-passed-item';
+            successLi.style.display = 'flex';
+            successLi.style.justifyContent = 'center';
+            successLi.style.alignItems = 'center';
+            successLi.style.padding = '0.85rem';
+            successLi.style.color = '#10b981';
+            successLi.style.fontWeight = '500';
+            successLi.style.background = 'rgba(16, 185, 129, 0.08)';
+            successLi.style.borderRadius = 'var(--radius-sm)';
+            successLi.style.border = '1px solid rgba(16, 185, 129, 0.15)';
+            successLi.style.marginTop = '0.5rem';
+            successLi.style.marginBottom = '0.5rem';
+            successLi.innerHTML = '<i class="fa-solid fa-circle-check" style="margin-right: 0.5rem; font-size: 1.1rem; color: #10b981;"></i> All Biometric Requirements Met';
+            ul.appendChild(successLi);
+        }
+    });
 
     // 4. Update the detailed instructions box at the bottom of both cards
     document.querySelectorAll('.complianceDetailBox').forEach(box => {

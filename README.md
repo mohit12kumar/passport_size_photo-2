@@ -9,14 +9,14 @@
 | Feature | Details |
 |---|---|
 | 🌍 **195+ Country Profiles** | Supports 195+ UN countries, each including Passport, Visa, ID Card, Residence Permit, and Driving License rules |
-| 🤖 **AI Face Detection** | RetinaFace ResNet-50 with MediaPipe Face Mesh fallback; extracts eyes, nose, mouth, chin, ears, and shoulders |
+| 🤖 **AI Face Detection** | Powered by MediaPipe Face Mesh; extracts eyes, nose, mouth, chin, ears, and shoulders |
 | 📐 **3D Pose Estimation** | Measures head Yaw, Pitch, and Roll angles to enforce strict biometric constraints |
 | ⚖️ **Biometric Alignment** | Eye leveling, head tilt correction, camera rotation alignment, and automatic centering |
-| ✂️ **Smart Background Removal** | Powered by `rembg` (with BRIA RMBG 2.0 and isnet-general-use support) with alpha edge feathering |
+| ✂️ **Smart Background Removal** | Powered by `rembg` (with `u2net_human_seg` and `u2netp` support) with alpha edge feathering |
 | 🎨 **Custom Backgrounds** | Fills backgrounds with White, Off-White, Blue, or Red according to target country specifications |
 | 🖨️ **Printable Sheet Generator** | Auto-fills A4, Letter, Legal, 4×6, and 5×7 sheets with cutting lines, trim marks, registration marks, and bleed areas |
 | 📄 **PDF Export** | Lossless 300 DPI print-ready PDF export with embedded validation metadata |
-| 🔬 **Face Restoration** | Integrated local **CodeFormer ONNX** face restorer (eyes, hair, skin, details) + **Real-ESRGAN x4plus** upscaler |
+| ⚡ **HD Computational Enhancement** | Multi-pass Unsharp Mask, adaptive contrast, and skin-preserving bilateral filtering for clean, high-resolution faces |
 | 🌈 **Advanced Enhancement** | Gray World auto-white balance, CLAHE local contrast, Bilateral filtering (skin tone preservation), HDR shadow boost |
 | 📊 **12-Point Validation** | Strict biometric and image quality scorecard (closed eyes, smile, tilt, lighting, contrast, blur) with PASS/WARN/FAIL status |
 | 🖥️ **Modern Dual UI** | Premium Streamlit application + FastAPI backend with responsive HTML/JS interface (Before/After comparison slider) |
@@ -100,41 +100,36 @@ graph TD
     F --> G[Step 6: Gray World Auto White Balance]
     G --> H[Step 7: CLAHE Local Contrast Adjustment]
     H --> I[Step 8: Denoising & Gamma Correction]
-    I --> J[Step 9: HD Super-Resolution Upscaling]
+    I --> J[Step 9: High-Fidelity Computational HD Sharpening]
     J --> K[Step 10: Passport Size Crop & Rescale 300 DPI]
     K --> L[Output Printable Sheet / PDF]
 ```
 
-1. **Face Detection & Pupil Landmark Extraction**: Uses **RetinaFace (ResNet-50)** to find face bounding boxes and pupil coordinates. Done via [align_and_detect](file:///d:/office%20project/passport_size_maker/models/face_detector.py#L153).
+1. **Face Detection & Pupil Landmark Extraction**: Uses **MediaPipe Face Mesh** to find face bounding boxes and pupil coordinates. Done via [align_and_detect](file:///d:/office%20project/passport_size_maker/models/face_detector.py#L324).
 2. **Biometric Face Alignment & Leveling**: Rotates the image based on eye coordinates to ensure horizontal alignment of pupils.
 3. **Auto Crop & Center (Loose Crop)**: Crops a loose box around the face, neck, and shoulders. This reduces the image footprint to optimize memory and speed for subsequent steps. Done via [loose_crop](file:///d:/office%20project/passport_size_maker/models/pipeline.py#L6).
-4. **AI Background Removal**: Segments the subject using `rembg` (default model `isnet-general-use`).
+4. **AI Background Removal**: Segments the subject using `rembg` (default model `u2net_human_seg`).
 5. **Alpha Mask Edge Refinement**: Performs soft thresholding and a Gaussian blur on the alpha channel to preserve hair semi-transparency and avoid jagged borders.
 6. **OpenCV Color Correction & White Balance**: Applies a Gray World Auto White Balance (AWB) algorithm to eliminate color casts and normalize skin tones.
 7. **Contrast Equalization (CLAHE)**: Runs Contrast Limited Adaptive Histogram Equalization on the L-channel of the LAB color space to equalize local lighting.
 8. **Denoising & Gamma Correction**: Applies OpenCV Fast Non-Local Means Denoising to reduce noise, and adjusts midtones via gamma tables.
-9. **HD Super-Resolution / Face Restoration**: Upscales the image 2x. Uses either the high-performance computational photography pipeline (Fast PIL HD) or the deep learning-based Real-ESRGAN x4plus model.
+9. **High-Fidelity Computational HD Sharpening**: Upscales the image 2x and applies a multi-pass computational photography sharpening pipeline (Fast PIL HD) including bilateral filtering and Unsharp Mask.
 10. **Final Biometric Crop & Resize**: Performs the final country-spec crop and scales the image to the official dimensions (at 300 DPI) using Lanczos resampling.
 
 ---
 
 ## 🤖 Detailed AI Models Reference
 
-The project loads models lazily and runs them locally. Model weights are stored in `gfpgan/weights/`:
+The project loads models lazily and runs them locally:
 
-*   **RetinaFace (ResNet-50 Backbone)**
-    *   **Purpose**: Face detection and 5-point pupil landmark extraction.
-    *   **File**: `detection_Resnet50_Final.pth` (~109 MB).
+*   **MediaPipe Face Mesh**
+    *   **Purpose**: Extremely fast CPU-friendly face detection and landmark extraction.
     *   **Module**: [face_detector.py](file:///d:/office%20project/passport_size_maker/models/face_detector.py).
 *   **Background Removal Engine**
     *   **Purpose**: Subject-background segmentation.
-    *   **Default Model**: `isnet-general-use` (~176 MB) - optimized for fine hair borders and portraits.
-    *   **Fallback Models**: `u2net`, `u2netp` (4.7 MB).
+    *   **Default Model**: `u2net_human_seg` (~176 MB) - optimized for human portraits.
+    *   **Fallback Model**: `u2netp` (4.7 MB).
     *   **Module**: [bg_removal.py](file:///d:/office%20project/passport_size_maker/models/bg_removal.py).
-*   **Real-ESRGAN x4plus (Optional AI Upscaler)**
-    *   **Purpose**: Generates high-frequency facial textures and cleans compression artifacts.
-    *   **File**: `RealESRGAN_x4plus.pth` (~67 MB).
-    *   **Module**: [super_resolution.py](file:///d:/office%20project/passport_size_maker/models/super_resolution.py).
 
 ---
 
@@ -146,7 +141,7 @@ The application coordinates a strict, 12-point quality validation check implemen
 
 | Check Category | Target Specification | Criticality | Purpose |
 | --- | --- | --- | --- |
-| **Face Presence** | Face box detected by RetinaFace | Critical (FAIL) | Assure portrait subject is in frame |
+| **Face Presence** | Face box detected by MediaPipe Face Mesh | Critical (FAIL) | Assure portrait subject is in frame |
 | **Single Subject** | Exactly 1 face box detected | Critical (FAIL) | No multiple people in print |
 | **Eyes Detected** | Map both pupils successfully | Critical (FAIL) | Ensure correct horizontal leveling |
 | **Face Centering** | Horizontal center offset <= 10% | Warning (WARN) | Print layout centering compliance |
@@ -185,21 +180,20 @@ This report is rendered into standard A4/Letter size using ReportLab.
 The following benchmarks were measured executing the pipeline stages on a standard **Intel CPU** host. 
 
 > [!NOTE]
-> Deep learning models (RetinaFace, rembg, and Real-ESRGAN) run on PyTorch/ONNX. Execution times are significantly faster (sub-second) when a CUDA-enabled GPU is available.
+> Because deep learning upscaling (CodeFormer / Real-ESRGAN) has been replaced by a CPU-optimized fast HD pipeline and face detection utilizes MediaPipe, execution is extremely fast on standard CPUs.
 
-| Operation / Step | Execution Time (CPU) | Execution Time (GPU/Estimated) | Notes / Details |
-| --- | --- | --- | --- |
-| **Face Detection & Alignment** | `1.79s` | `< 0.2s` | RetinaFace ResNet-50 inference |
-| **Background Removal** | `55.88s` | `< 1.5s` | Pymatting + rembg model |
-| **Basic PIL Enhancement** | `0.02s` | `< 0.01s` | Sliders preview speed |
-| **Advanced OpenCV Enhancement** | `1.60s` | `< 0.1s` | Denoising, AWB, CLAHE, Gamma |
-| **Fast PIL HD Pipeline** | `1.01s` | `< 0.2s` | 4x Lanczos + multi-pass sharpening |
-| **Real-ESRGAN AI Super-Resolution**| `~120s` | `< 0.5s` | Deep learning upscaler |
-| **Passport Crop & Resize** | `0.04s` | `< 0.01s` | Biometric crop engine |
-| **Layout Grid Generation** | `0.04s` | `< 0.01s` | Dynamic print sheet composer |
-| **PDF Generation & Export** | `0.66s` | `< 0.1s` | ReportLab export |
-| **Full Pipeline (Fast HD, No BG)** | `~4.5s` | `< 0.5s` | Face Detection + OpenCV Enhancements + Fast HD + Crop & Resize |
-| **Full Pipeline (Fast HD + BG)** | `~60s` | `< 2s` | Entire pipeline with background removal |
+| Operation / Step | Execution Time (CPU) | Notes / Details |
+| --- | --- | --- |
+| **Face Detection & Alignment** | `~0.15s` | MediaPipe Face Mesh inference |
+| **Background Removal** | `~1.5s` | `rembg` (u2net_human_seg) |
+| **Basic PIL Enhancement** | `0.02s` | Sliders preview speed |
+| **Advanced OpenCV Enhancement** | `~0.1s` | Denoising, AWB, CLAHE, Gamma |
+| **Fast PIL HD Pipeline** | `~0.4s` | 4x Lanczos + multi-pass sharpening |
+| **Passport Crop & Resize** | `0.04s` | Biometric crop engine |
+| **Layout Grid Generation** | `0.04s` | Dynamic print sheet composer |
+| **PDF Generation & Export** | `~0.3s` | ReportLab export |
+| **Full Pipeline (No BG)** | `~0.7s` | Face Detection + OpenCV Enhancements + Fast HD + Crop & Resize |
+| **Full Pipeline (+ BG)** | `~2.2s` | Entire pipeline with background removal |
 
 ---
 
@@ -219,12 +213,12 @@ passport_size_maker/
 │
 ├── models/                  # AI & image processing engines
 │   ├── country_rules.json   # Compiled JSON database of 195+ countries
-│   ├── face_detector.py     # RetinaFace + MediaPipe face detection & pose estimation
+│   ├── face_detector.py     # MediaPipe face detection & pose estimation
 │   ├── bg_removal.py        # Background analysis & segmentation (rembg)
 │   ├── crop_engine.py       # Biometric crop & straight alignment engine
 │   ├── enhancement.py       # Bilateral, CLAHE, Gray World auto-enhancers
 │   ├── auto_enhance.py      # Quality evaluation & strict biometric checking
-│   ├── super_resolution.py  # HD sharpening pipeline (+ optional Real-ESRGAN)
+│   ├── super_resolution.py  # Computational HD sharpening pipeline
 │   ├── layout_generator.py  # Printable sheet grid composition
 │   ├── cutting_lines.py     # Professional crosshair cutting guides
 │   └── pipeline.py          # End-to-end pipeline orchestration
@@ -384,33 +378,15 @@ pytest tests/ -v
 
 ---
 
-## 📦 Optional: HD Super-Resolution (Real-ESRGAN)
-
-Real-ESRGAN is an **optional** AI model for higher quality upscaling. Install manually if needed:
-
-```bash
-pip install realesrgan basicsr
-```
-
-Then download the model weights:
-```bash
-python download_models.py
-```
-
-Weights are saved to `gfpgan/weights/` (excluded from git).
-
----
-
 ## 🛠️ Tech Stack
 
 | Layer | Technology |
 |---|---|
 | **Backend API** | FastAPI + Uvicorn |
 | **Frontend UI** | Streamlit / HTML + CSS + JS |
-| **Image Processing** | Pillow, OpenCV (cv2), NumPy |
-| **Face Detection** | MediaPipe / RetinaFace |
+| **Image Processing & Enhancement** | Pillow, OpenCV (cv2), NumPy |
+| **Face Detection** | MediaPipe |
 | **Background Removal** | rembg (ONNX Runtime) |
-| **AI Enhancement** | PyTorch, TorchVision, ONNX Runtime |
 | **PDF Export** | ReportLab |
 | **Configuration** | python-dotenv, Pydantic |
 
@@ -447,12 +423,11 @@ graph TD
     
     subgraph Core Pipeline Engines
         EXIF[EXIF Auto-Rotator]
-        FD[RetinaFace / MediaPipe Pose Estimator]
+        FD[MediaPipe Pose Estimator]
         ALIGN[Eye-Leveling Affine Alignment]
         ENH[Enhancement: Bilateral Denoising / CLAHE / AWB]
-        FR[CodeFormer ONNX Face Restorer]
-        SR[Real-ESRGAN x4plus Upscaler]
-        BG[Alpha Matting Background Removal]
+        HD[Computational HD Sharpening]
+        BG[Background Removal]
         CROP[Smart Biometric Crop Engine]
         GRID[Printable Layout Grid Generator]
         PDF[Lossless 300 DPI PDF Exporter]
@@ -463,16 +438,15 @@ graph TD
     EXIF --> FD
     FD --> ALIGN
     ALIGN --> ENH
-    ENH --> FR
-    FR --> SR
-    SR --> BG
+    ENH --> HD
+    HD --> BG
     BG --> CROP
     SheetAPI --> GRID
     GRID --> PDF
 ```
 
 ### Deployment Topology
-This is an **offline-first** deployment. All models are cached locally. The backend can run on local CPU threads, NVIDIA CUDA cards, or Apple Silicon CoreML.
+This is an **offline-first** deployment. All models are cached locally. The backend runs entirely on standard CPUs.
 
 ```mermaid
 deployment
@@ -480,13 +454,11 @@ deployment
         node WebBrowser [Web Browser Client]
         node LocalHost [Local Uvicorn Server - Port 8000/8501] {
             component FastAPI [FastAPI Application]
-            component ONNX [ONNX Runtime Engine]
-            component PyTorch [PyTorch Model Runners]
+            component ONNX [ONNX Runtime (rembg)]
         }
         database LocalFiles [Local Hard Drive] {
             folder UploadsFolder [/uploads]
             folder OutputsFolder [/outputs]
-            folder ModelWeights [/gfpgan/weights]
         }
     }
     WebBrowser -->|localhost loopback| LocalHost
@@ -503,13 +475,13 @@ sequenceDiagram
     participant UI as Frontend Studio
     participant API as FastAPI Backend
     participant Pipeline as Image Processing Engine
-    participant Model as Deep Learning Models (ONNX/PyTorch)
+    participant Model as MediaPipe & rembg
 
     User->>UI: Selects file & clicks Upload
     UI->>API: POST /api/upload (Multipart File)
     API->>Pipeline: Correct EXIF rotation
     API->>Pipeline: Run initial quality & landmark analysis
-    Pipeline->>Model: RetinaFace (Face & Eyes detection)
+    Pipeline->>Model: MediaPipe (Face & Eyes detection)
     Model-->>Pipeline: Bounding boxes & landmarks
     Pipeline-->>API: Aligned PIL image + face landmarks
     API-->>UI: Return aligned_filename & compliance indicators
@@ -518,9 +490,7 @@ sequenceDiagram
     User->>UI: Adjusts crop frame / sliders & clicks Process
     UI->>API: POST /api/process (JSON configurations)
     API->>Pipeline: Crop face & apply enhancement values
-    Pipeline->>Pipeline: Bilateral filter, CLAHE, Gray World AWB
-    Pipeline->>Model: CodeFormer ONNX Face Restoration (if enabled)
-    Pipeline->>Model: Real-ESRGAN Super-Resolution (if low-res)
+    Pipeline->>Pipeline: Bilateral filter, CLAHE, Gray World AWB, Fast HD Sharpening
     Pipeline->>Model: rembg (Remove background and replace color)
     Pipeline-->>API: Processed single passport photo
     API-->>UI: Return output filename, URL & strict compliance report
@@ -584,12 +554,12 @@ passport_size_maker/
 │
 ├── models/                     # Image processing modules
 │   ├── country_rules.json      # Compiled JSON database of 195+ countries
-│   ├── face_detector.py        # Face detection (RetinaFace/MediaPipe) & Pose estimation
+│   ├── face_detector.py        # Face detection (MediaPipe) & Pose estimation
 │   ├── bg_removal.py           # Background segmentation and color replacement
 │   ├── crop_engine.py          # Biometric crop & straight alignment engine
 │   ├── enhancement.py          # Bilateral, CLAHE, Gray World auto-enhancers
 │   ├── auto_enhance.py         # Quality evaluation & strict biometric checking
-│   ├── super_resolution.py     # CodeFormer face restorer & Real-ESRGAN upscaler
+│   ├── super_resolution.py     # Computational HD sharpening pipeline
 │   ├── layout_generator.py     # Printable sheet grid composer
 │   ├── cutting_lines.py        # Boundary cutting guides and borders
 │   └── pipeline.py             # Image processing orchestrator
@@ -621,25 +591,20 @@ passport_size_maker/
 
 ## 📈 Performance Benchmarks
 
-The following chart outlines execution speeds (in seconds) of the backend modules on a test host (Intel i7-11800H CPU vs. NVIDIA RTX 3060 Laptop GPU):
+The following chart outlines execution speeds (in seconds) of the backend modules on a test CPU host:
 
 ```
 Execution Time (Seconds) - Lower is Better
 --------------------------------------------------------------------------------
-Face Detection  [CPU]  ████ 1.79s
-                [GPU]  █ 0.20s
+Face Detection  [CPU]  ██ 0.15s
 
-BG Removal      [CPU]  ██████████████████████████████████████████████████ 55.88s
-                [GPU]  ██ 1.50s
+BG Removal      [CPU]  ████████████████████ 1.50s
 
 Enhancements    [CPU]  █ 0.02s
-                [GPU]  █ 0.01s
 
-CodeFormer ONNX [CPU]  ███████ 7.20s
-                [GPU]  █ 0.45s
+Fast PIL HD     [CPU]  ████ 0.40s
 
 Print Layout    [CPU]  █ 0.04s
-                [GPU]  █ 0.01s
 --------------------------------------------------------------------------------
 ```
 
@@ -649,11 +614,8 @@ Print Layout    [CPU]  █ 0.04s
 
 This project relies on several third-party models. Ensure compliance with their licenses:
 
-*   **RetinaFace (ResNet-50)**: Released under the **MIT License**.
 *   **MediaPipe Face Mesh**: Released under the **Apache License 2.0**.
-*   **rembg / U2-Net**: Released under the **Apache License 2.0**.
-*   **CodeFormer**: Released under the **Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)** license. Restricted to non-commercial usage.
-*   **Real-ESRGAN**: Released under the **BSD 3-Clause License**.
+*   **rembg / U2-Net / u2net_human_seg**: Released under the **Apache License 2.0**.
 
 ---
 

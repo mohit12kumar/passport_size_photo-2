@@ -76,15 +76,15 @@ def _apply_skin_preservation_denoise(img_bgr):
         lower_skin = np.array([0, 15, 60], dtype=np.uint8)
         upper_skin = np.array([20, 150, 255], dtype=np.uint8)
         mask = cv2.inRange(hsv, lower_skin, upper_skin)
-        
+
         # Soften mask boundary
         mask = cv2.GaussianBlur(mask, (9, 9), 0)
         mask_norm = mask.astype(np.float32) / 255.0
         mask_norm = np.expand_dims(mask_norm, axis=2)
-        
+
         # Run bilateral filter (edge preserving)
         denoised = cv2.bilateralFilter(img_bgr, d=5, sigmaColor=20, sigmaSpace=20)
-        
+
         # Blend skin regions with denoised, keep others original
         blended = img_bgr * (1.0 - mask_norm) + denoised * mask_norm
         return np.clip(blended, 0, 255).astype(np.uint8)
@@ -100,20 +100,20 @@ def _apply_hdr_boost(img_bgr):
     try:
         lab = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2LAB)
         l_ch, a_ch, b_ch = cv2.split(lab)
-        
+
         # Shadow mask (L < 110)
         shadow_mask = cv2.threshold(l_ch, 110, 255, cv2.THRESH_BINARY_INV)[1]
         shadow_mask = cv2.GaussianBlur(shadow_mask, (15, 15), 0).astype(np.float32) / 255.0
-        
+
         # Highlight mask (L > 215)
         highlight_mask = cv2.threshold(l_ch, 215, 255, cv2.THRESH_BINARY)[1]
         highlight_mask = cv2.GaussianBlur(highlight_mask, (15, 15), 0).astype(np.float32) / 255.0
-        
+
         l_float = l_ch.astype(np.float32)
         # Gentle shadow boost (up to 15%) & highlight reduction (up to 8%)
         boosted_l = l_float + (255.0 - l_float) * 0.15 * shadow_mask
         toned_l = boosted_l - boosted_l * 0.08 * highlight_mask
-        
+
         l_new = np.clip(toned_l, 0, 255).astype(np.uint8)
         lab_new = cv2.merge([l_new, a_ch, b_ch])
         return cv2.cvtColor(lab_new, cv2.COLOR_LAB2BGR)
@@ -132,14 +132,14 @@ def apply_opencv_sharpening(img_np: np.ndarray, amount: float = 1.0) -> np.ndarr
     try:
         # Convert RGB to BGR for cv2 processing
         img_bgr = cv2.cvtColor(img_np, cv2.COLOR_RGB2BGR)
-        
+
         # Calculate kernel size based on image size (larger images need larger kernel)
         h, w = img_bgr.shape[:2]
         k_size = 5 if max(h, w) > 1000 else 3
-        
+
         # Unsharp mask
         blurred = cv2.GaussianBlur(img_bgr, (k_size, k_size), 1.0)
-        
+
         # Calculate detail mask to preserve flat areas (e.g. skin, solid backdrop)
         diff = cv2.absdiff(img_bgr, blurred)
         threshold = 3
@@ -148,16 +148,16 @@ def apply_opencv_sharpening(img_np: np.ndarray, amount: float = 1.0) -> np.ndarr
         mask = cv2.GaussianBlur(mask, (3, 3), 0)
         mask_norm = mask.astype(np.float32) / 255.0
         mask_norm = np.expand_dims(mask_norm, axis=2)
-        
+
         # Adaptive amount scaling
         sharpen_factor = amount - 1.0
         sharpened = cv2.addWeighted(img_bgr, 1.0 + sharpen_factor, blurred, -sharpen_factor, 0)
-        
+
         # Blend back based on detail mask
-        blended = img_bgr * mask_norm + img_bgr * (1.0 - mask_norm)
+        img_bgr * mask_norm + img_bgr * (1.0 - mask_norm)
         # Apply the sharpening to detail areas
         blended_sharpened = sharpened * mask_norm + img_bgr * (1.0 - mask_norm)
-        
+
         blended_rgb = cv2.cvtColor(np.clip(blended_sharpened, 0, 255).astype(np.uint8), cv2.COLOR_BGR2RGB)
         return blended_rgb
     except Exception as e:
@@ -203,10 +203,10 @@ def enhance_image(pil_image, brightness=1.0, contrast=1.0, sharpness=1.0, satura
         try:
             img_np = np.array(img.convert("RGB"))
             img_bgr = cv2.cvtColor(img_np, cv2.COLOR_RGB2BGR)
-            
+
             # Apply shadow/highlight mapping
             hdr_bgr = _apply_hdr_boost(img_bgr)
-            
+
             # Apply CLAHE on L-channel
             lab = cv2.cvtColor(hdr_bgr, cv2.COLOR_BGR2LAB)
             l_ch, a, b = cv2.split(lab)
@@ -214,7 +214,7 @@ def enhance_image(pil_image, brightness=1.0, contrast=1.0, sharpness=1.0, satura
             cl = clahe_obj.apply(l_ch)
             limg = cv2.merge((cl, a, b))
             rgb = cv2.cvtColor(limg, cv2.COLOR_LAB2RGB)
-            
+
             img = Image.fromarray(rgb)
         except Exception as e:
             logger.warning(f"Failed to apply CLAHE/HDR boost: {e}")

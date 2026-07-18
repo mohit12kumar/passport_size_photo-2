@@ -16,20 +16,6 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 logger = logging.getLogger(__name__)
 
-# Initialize RetinaFace
-_retinaface_detector = None
-
-def get_retinaface_detector():
-    """Lazily initialize the RetinaFace detector instance."""
-    global _retinaface_detector
-    if _retinaface_detector is None:
-        from facexlib.detection import init_detection_model
-        import torch
-        device = 'cuda' if torch.cuda.is_available() else 'cpu'
-        _retinaface_detector = init_detection_model('retinaface_resnet50', half=False, device=device)
-        _retinaface_detector.eval()
-    return _retinaface_detector
-
 def pil_to_cv2(pil_image):
     """Convert PIL Image to OpenCV BGR image."""
     if pil_image.mode != 'RGB':
@@ -95,18 +81,18 @@ def estimate_head_pose(landmarks, w, h):
             (-150.0, -150.0, -125.0),    # Left mouth corner
             (150.0, -150.0, -125.0)      # Right mouth corner
         ], dtype=np.float32)
-        
+
         le = landmarks["left_eye"]
         re = landmarks["right_eye"]
         nt = landmarks["nose_tip"]
         lm = landmarks["left_mouth"]
         rm = landmarks["right_mouth"]
         ch = landmarks["chin"]
-        
+
         image_points = np.array([
             nt, ch, le, re, lm, rm
         ], dtype=np.float32)
-        
+
         # Camera model matrix
         focal_length = w
         center = (w / 2, h / 2)
@@ -115,24 +101,24 @@ def estimate_head_pose(landmarks, w, h):
             [0, focal_length, center[1]],
             [0, 0, 1]
         ], dtype=np.float32)
-        
+
         dist_coeffs = np.zeros((4, 1))
-        
+
         success, rotation_vector, translation_vector = cv2.solvePnP(
             model_points, image_points, camera_matrix, dist_coeffs, flags=cv2.SOLVEPNP_ITERATIVE
         )
-        
+
         if not success:
             return 0.0, 0.0, 0.0
-            
+
         rmat, _ = cv2.Rodrigues(rotation_vector)
         proj_matrix = np.hstack((rmat, translation_vector))
         _, _, _, _, _, _, euler_angles = cv2.decomposeProjectionMatrix(proj_matrix)
-        
+
         pitch = float(euler_angles[0][0])
         yaw = float(euler_angles[1][0])
         roll = float(euler_angles[2][0])
-        
+
         return yaw, pitch, roll
     except Exception as e:
         logger.warning(f"solvePnP head pose estimation skipped/failed: {e}")
@@ -159,7 +145,7 @@ def detect_face_mediapipe(cv_img):
     try:
         h, w = cv_img.shape[:2]
         mp_face_mesh = mp.solutions.face_mesh
-        
+
         # Convert BGR to RGB
         rgb_img = cv2.cvtColor(cv_img, cv2.COLOR_BGR2RGB)
         with mp_face_mesh.FaceMesh(
@@ -169,12 +155,12 @@ def detect_face_mediapipe(cv_img):
             min_detection_confidence=0.5
         ) as face_mesh:
             results = face_mesh.process(rgb_img)
-            
+
             if not results.multi_face_landmarks:
                 return None, None, None
-                
+
             landmarks = results.multi_face_landmarks[0]
-            
+
             # Key landmark indices (refined mesh):
             # Left pupil: 468, Right pupil: 473, Nose tip: 4, Chin: 152, Left mouth corner: 61, Right mouth corner: 291
             pt_left = landmarks.landmark[468]
@@ -183,45 +169,45 @@ def detect_face_mediapipe(cv_img):
             pt_chin = landmarks.landmark[152]
             pt_lm = landmarks.landmark[61]
             pt_rm = landmarks.landmark[291]
-            
+
             le = (int(pt_left.x * w), int(pt_left.y * h))
             re = (int(pt_right.x * w), int(pt_right.y * h))
             nt = (int(pt_nose.x * w), int(pt_nose.y * h))
             ch = (int(pt_chin.x * w), int(pt_chin.y * h))
             lm = (int(pt_lm.x * w), int(pt_lm.y * h))
             rm = (int(pt_rm.x * w), int(pt_rm.y * h))
-            
+
             # Compute face bounding box
             xs = [lmk.x * w for lmk in landmarks.landmark]
             ys = [lmk.y * h for lmk in landmarks.landmark]
             x_min, x_max = int(min(xs)), int(max(xs))
             y_min, y_max = int(min(ys)), int(max(ys))
-            
-            face_w = x_max - x_min
-            face_h = y_max - y_min
-            
+
+            x_max - x_min
+            y_max - y_min
+
             # Adjust face box to center around landmarks with standard proportions
             eye_y = (le[1] + re[1]) / 2.0
             crown_y = eye_y - (ch[1] - eye_y) * 0.95
-            
+
             adjusted_h = int(ch[1] - crown_y)
             adjusted_w = adjusted_h
             adjusted_x = int((le[0] + re[0]) / 2.0 - adjusted_w / 2)
             adjusted_y = int(crown_y)
-            
+
             adjusted_x = max(0, min(w - 10, adjusted_x))
             adjusted_y = max(0, min(h - 10, adjusted_y))
             adjusted_w = max(10, min(w - adjusted_x, adjusted_w))
             adjusted_h = max(10, min(h - adjusted_y, adjusted_h))
-            
+
             face_box = (adjusted_x, adjusted_y, adjusted_w, adjusted_h)
-            
+
             eye_size = int(adjusted_w * 0.12)
             eyes = [
                 (le[0] - eye_size // 2, le[1] - eye_size // 2, eye_size, eye_size),
                 (re[0] - eye_size // 2, re[1] - eye_size // 2, eye_size, eye_size)
             ]
-            
+
             pts = {
                 "left_eye": le,
                 "right_eye": re,
@@ -230,7 +216,7 @@ def detect_face_mediapipe(cv_img):
                 "left_mouth": lm,
                 "right_mouth": rm
             }
-            
+
             return face_box, eyes, pts
     except Exception as e:
         logger.warning(f"MediaPipe fallback face detection failed: {e}")
@@ -253,17 +239,17 @@ def detect_shoulders(cv_img, landmarks_2d, face_box):
             fx, fy, fw, fh = face_box
             chin_x = fx + fw // 2
             chin_y = fy + fh
-        
+
         # Estimate shoulders geometrically:
         # Neck height is approx 15% of face height, shoulders width is approx 2.0x face width
         if face_box:
             fw, fh = face_box[2], face_box[3]
         else:
             fw, fh = int(w * 0.3), int(h * 0.4)
-            
+
         geom_left = (max(0, int(chin_x - fw * 0.8)), min(h - 1, int(chin_y + fh * 0.35)))
         geom_right = (min(w - 1, int(chin_x + fw * 0.8)), min(h - 1, int(chin_y + fh * 0.35)))
-        
+
         # Try MediaPipe Pose
         try:
             import mediapipe as mp
@@ -281,7 +267,7 @@ def detect_shoulders(cv_img, landmarks_2d, face_box):
                     # Under standard camera coordinates, Left Shoulder is screen-right, Right Shoulder is screen-left.
                     ls = results.pose_landmarks.landmark[11]
                     rs = results.pose_landmarks.landmark[12]
-                    
+
                     if ls.visibility > 0.5 and rs.visibility > 0.5:
                         ls_px = (int(ls.x * w), int(ls.y * h))
                         rs_px = (int(rs.x * w), int(rs.y * h))
@@ -293,7 +279,7 @@ def detect_shoulders(cv_img, landmarks_2d, face_box):
                             }
         except Exception as e:
             logger.warning(f"MediaPipe Pose shoulder detection failed: {e}. Using geometric fallback.")
-            
+
         logger.info("Using geometric estimation for shoulders.")
         return {
             "left": geom_left,
@@ -306,7 +292,7 @@ def detect_shoulders(cv_img, landmarks_2d, face_box):
 def detect_face_and_eyes(cv_img):
     """
     Detect face bounding box, pupil coordinates, and face landmarks.
-    Tries MediaPipe first, falls back to RetinaFace.
+    Tries MediaPipe first.
     Returns:
         face_box (x, y, w, h) or None
         eyes [(x, y, w, h), ...] or None
@@ -320,78 +306,17 @@ def detect_face_and_eyes(cv_img):
         if w < 10 or h < 10:
             return None, None, None
 
-        # ── 1. MediaPipe Face Mesh / Face Detection (Default) ─────────────
+        # ── MediaPipe Face Mesh / Face Detection (Default) ─────────────
         try:
             res = detect_face_mediapipe(cv_img)
             if res is not None and res[0] is not None:
                 logger.info("Face detected successfully using MediaPipe Face Mesh.")
                 return res
         except Exception as mp_err:
-            logger.warning(f"MediaPipe face detection error (will fallback to RetinaFace): {mp_err}")
-
-        # ── 2. RetinaFace Fallback (Optional) ─────────────────────────────
-        try:
-            detector = get_retinaface_detector()
-            if detector is not None:
-                import torch
-                with torch.no_grad():
-                    results = detector.detect_faces(cv_img, conf_threshold=0.5)
-                
-                if results is not None and len(results) > 0:
-                    best_face = results[0]
-                    x_min, y_min, x_max, y_max = best_face[0:4]
-                    
-                    le_x, le_y = int(best_face[5]), int(best_face[6])
-                    re_x, re_y = int(best_face[7]), int(best_face[8])
-                    nt_x, nt_y = int(best_face[9]), int(best_face[10])
-                    lm_x, lm_y = int(best_face[11]), int(best_face[12])
-                    rm_x, rm_y = int(best_face[13]), int(best_face[14])
-                    
-                    # Estimate chin position (approx. 1.2x of eye-to-mouth height from mouth corners)
-                    eye_y = (le_y + re_y) / 2.0
-                    mouth_y = (lm_y + rm_y) / 2.0
-                    chin_y = int(mouth_y + (mouth_y - eye_y) * 0.8)
-                    chin_x = int((lm_x + rm_x) / 2.0)
-                    
-                    # Biometric crown position
-                    crown_y = eye_y - (chin_y - eye_y) * 0.95
-                    face_h = chin_y - crown_y
-                    face_w = face_h
-                    
-                    center_x = (x_min + x_max) / 2.0
-                    fx = center_x - face_w / 2.0
-                    fy = crown_y
-                    
-                    fx_int = max(0, int(fx))
-                    fy_int = max(0, int(fy))
-                    fw_int = min(w - fx_int, int(face_w))
-                    fh_int = min(h - fy_int, int(face_h))
-                    
-                    if fw_int > 0 and fh_int > 0:
-                        face_box = (fx_int, fy_int, fw_int, fh_int)
-                        eye_size = max(1, int(fw_int * 0.12))
-                        
-                        eyes = [
-                            (le_x - eye_size // 2, le_y - eye_size // 2, eye_size, eye_size),
-                            (re_x - eye_size // 2, re_y - eye_size // 2, eye_size, eye_size)
-                        ]
-                        
-                        landmarks = {
-                            "left_eye": (le_x, le_y),
-                            "right_eye": (re_x, re_y),
-                            "nose_tip": (nt_x, nt_y),
-                            "left_mouth": (lm_x, lm_y),
-                            "right_mouth": (rm_x, rm_y),
-                            "chin": (chin_x, chin_y)
-                        }
-                        
-                        logger.info("Face detected successfully using RetinaFace fallback.")
-                        return face_box, sorted(eyes, key=lambda e: e[0]), landmarks
-        except Exception as ret_err:
-            logger.warning(f"RetinaFace detection fallback failed: {ret_err}")
+            logger.warning(f"MediaPipe face detection error: {mp_err}")
 
         return None, None, None
-        
+
     except Exception as e:
         logger.error(f"Error in detect_face_and_eyes: {e}", exc_info=True)
         return None, None, None
